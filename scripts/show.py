@@ -81,15 +81,15 @@ titles = [
     "检查",
 ]
 lines = [
-    "嘿嘿，随时待命！",
-    "这边走！",
-    "换个方向！",
-    "嗨，又见面啦！",
-    "看我蹦一下！",
-    "哎呀，再试一次。",
-    "等你点头。",
-    "交给我吧！",
-    "再核对一遍。",
+    "尾巴先打个招呼！",
+    "跟着节拍，往右走！",
+    "左边也来一步！",
+    "嘿，我在这儿！",
+    "一、二，起跳！",
+    "哎呀，捂脸了。",
+    "摊开手，等你点头。",
+    "拍两下，开工！",
+    "这一点，再确认一下。",
 ]
 pal = [
     ("#61C9C3", "#CAEACB", "#5FB9A0", "#228778"),
@@ -262,9 +262,7 @@ def mask(size):
 
 @ft.lru_cache(175)
 def pose(r, j, height):
-    a = Image.alpha_composite(
-        Image.open(f"build/layers/{r}-{j}.png").convert("RGBA"), frames[r, j]
-    )
+    a = frames[r, j]
     return a.resize((round(192 * height / 208), height), Image.Resampling.LANCZOS)
 
 
@@ -341,15 +339,23 @@ def portrait(r, t, size, opening=False):
             "#FFF9E5" if r != 5 else "#E3E2F2",
         )
     glyph(im, r, t, s)
-    h = round(size * (0.916 if r == 4 else 1.015))
+    h = round(size * 0.90)
     j = idx(r, t)
     p = pose(r, j, h)
     off = 0
     if r in (1, 2):
-        off = (1 if r == 1 else -1) * s * 145 * (smooth(t / 2.4) - 0.5)
-    y = (86 if r == 4 else -7) * s
+        off = (1 if r == 1 else -1) * s * 124 * (smooth(t / 2.4) - 0.5)
+    y = 32 * s
+    # A soft contact shadow stays on the ground during the knee lift.
+    ground = int(y + 202 * h / 208)
+    cx = size / 2 + off
+    half = (79 if r == 4 and j in [1, 2, 3] else 103) * s
+    d.ellipse(
+        (cx - half, ground - 9 * s, cx + half, ground + 8 * s),
+        "#296459" if r != 5 else "#484C74",
+    )
     if opening:
-        y += s * 155 * (1 - ease(t / 0.45))
+        y += s * 30 * (1 - ease(t / 0.45))
     im.paste(p, (round((size - p.width) / 2 + off), round(y)), p)
     return im
 
@@ -370,7 +376,7 @@ def page(r):
         label(im, (540, 1130), "讲解鼠", 169, dark, "title")
         accent(im, 235, 1123, -1)
         accent(im, 845, 1123, 1)
-        label(im, (540, 1271), "九 种 动 作 一 次 看 全", 36, red, "bold")
+        label(im, (540, 1271), "全 身 舞 步  ·  九 种 动 作", 36, red, "bold")
     else:
         label(im, (540, 1098), titles[r], 114, dark, "title")
         half = font("title", 114).getlength(titles[r]) / 2

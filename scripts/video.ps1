@@ -7,7 +7,7 @@ $pythonBin = (Get-Command $Python -CommandType Application -ErrorAction Stop | S
 $ffmpegBin = (Get-Command $FFmpeg -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 Push-Location $root
 try {
-    & ./scripts/build.ps1 -VideoLayers
+    & ./scripts/build.ps1
     & $pythonBin scripts/score.py
     if ($LASTEXITCODE) { throw 'Score generation failed.' }
     & $pythonBin scripts/show.py movie $ffmpegBin

@@ -1,80 +1,108 @@
 #Requires -Version 7.2
 <#
 .SYNOPSIS
-Build the 57-frame Windows Codex pet, with optional layers for the showcase.
+Build the 57-frame Windows Codex pet from the three source clips.
 #>
 [CmdletBinding()]
-param([switch]$VideoLayers)
+param()
 $ErrorActionPreference = 'Stop'
 if (-not $IsWindows) { throw 'This build uses System.Drawing on Windows.' }
 $root = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $root 'build'
 $pet = Join-Path $build 'xiaoya'
-$layers = Join-Path $build 'layers'
 $null = New-Item -ItemType Directory -Force -Path $pet
-if ($VideoLayers) { $null = New-Item -ItemType Directory -Force -Path $layers }
 Add-Type -AssemblyName System.Drawing
-foreach ($name in 'Matte', 'Underlay') {
+foreach ($name in 'Matte','Underlay') {
     if (-not ($name -as [type])) {
         Add-Type -Path (Join-Path $PSScriptRoot "$name.cs") -ReferencedAssemblies System.Drawing.Common,System.Drawing.Primitives,System.Collections
     }
 }
-# Original GIF indices. Mirrored sequences avoid a large jump at loop boundaries.
+
+# Frame numbers are zero-based. Each row keeps its own scale and registration.
+$clips = @('', 'clap', 'talk', 'dance')
+$sourceId = @(3,3,3,3,3,1,2,1,2)
 $rows = @(
-    @(51,52,53,54,53,52),        # idle
-    @(33,34,35,36,37,36,35,34),  # right
-    @(90,91,92,93,94,93,92,91),  # left
-    @(88,89,90,89),              # wave
-    @(66,67,68,67,66),           # jump
-    @(70,71,72,73,74,73,72,71),  # failed
-    @(18,19,20,21,20,19),        # waiting
-    @(23,24,25,26,25,24),        # working
-    @(10,11,12,13,12,11)         # review
+    @(0,2,3,5,6,7),                   # grin and swish tail
+    @(28,29,30,31,32,31,30,29),       # cross step
+    @(28,29,30,31,32,31,30,29),       # mirrored cross step
+    @(55,56,57,56),                   # wave
+    @(18,19,19,19,18),                # knee lift
+    @(107,108,109,110,111,110,109,108), # facepalm
+    @(99,100,101,102,103,101),        # open paws
+    @(12,13,14,15,16,17),             # clap
+    @(132,133,134,135,136,134)        # point
 )
-$source = [Drawing.Image]::FromFile((Join-Path $root 'assets/source.gif'))
+$width = @(320,240,240,320)
+$height = @(424,320,240,424)
+$length = @(0,167,226,120)
+$cache = @{}
 $sheet = [Drawing.Bitmap]::new(1536,1872)
 $canvas = [Drawing.Graphics]::FromImage($sheet)
-$dimension = [Drawing.Imaging.FrameDimension]::Time
-$cache = @{}
+
+function New-PoseCell([Drawing.Bitmap]$Image, [double]$Scale, [int]$Center, [int]$BaseY, [int]$Height) {
+    $cell = [Drawing.Bitmap]::new(192,208)
+    $paint = [Drawing.Graphics]::FromImage($cell)
+    try {
+        $paint.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $paint.PixelOffsetMode = [Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $x = [int](96-$Center*$Scale)
+        $y = [int]($BaseY-$Height*$Scale)
+        $paint.DrawImage($Image,$x,$y,[int]($Image.Width*$Scale),[int]($Image.Height*$Scale))
+    } finally { $paint.Dispose() }
+    return $cell
+}
+
 try {
-    if ($source.Width -ne 300 -or $source.Height -ne 301 -or $source.GetFrameCount($dimension) -ne 107) {
-        throw 'Expected the original 300 x 301 GIF with 107 frames.'
+    $dimension = [Drawing.Imaging.FrameDimension]::Time
+    foreach ($k in 1..3) {
+        $clip = $clips[$k]
+        $source = [Drawing.Image]::FromFile((Join-Path $root "assets/$clip.gif"))
+        try {
+            if ($source.Width -ne $width[$k] -or $source.Height -ne $height[$k] -or $source.GetFrameCount($dimension) -ne $length[$k]) {
+                throw "Unexpected size or frame count for $clip.gif"
+            }
+            $needed = @(for ($r=0; $r -lt 9; $r++) { if ($sourceId[$r] -eq $k) { $rows[$r] } })
+            if ($k -eq 3) { $needed += 16 }
+            foreach ($f in ($needed | Sort-Object -Unique)) {
+                $null = $source.SelectActiveFrame($dimension,[int]$f)
+                $raw = [Drawing.Bitmap]::new($source)
+                $cut = [Drawing.Bitmap]::new($source.Width,$source.Height)
+                try { [Matte]::Extract($raw,$cut,$k,$f) }
+                finally { $raw.Dispose() }
+                $cache["$k-$f"] = $cut
+            }
+        } finally { $source.Dispose() }
     }
-    # Decode in order so each partial frame has its preceding GIF state.
-    $needed = $rows | ForEach-Object { $_ } | Sort-Object -Unique
-    for ($i=0; $i -lt $source.GetFrameCount($dimension); $i++) {
-        $null = $source.SelectActiveFrame($dimension,$i)
-        if ($i -notin $needed) { continue }
-        $frame = [Drawing.Bitmap]::new(192,192)
-        $cache[$i] = $frame
-        $painter = [Drawing.Graphics]::FromImage($frame)
-        try { $painter.DrawImage($source,0,0,192,192) }
-        finally { $painter.Dispose() }
-        [Matte]::Apply($frame)
-    }
+    $stance = New-PoseCell $cache['3-16'] 0.473 175 202 424
     for ($r=0; $r -lt $rows.Count; $r++) {
         for ($j=0; $j -lt $rows[$r].Count; $j++) {
+            $k = $sourceId[$r]
             $f = $rows[$r][$j]
-            $lift = if ($r -eq 4) { @(0,4,7,4,0)[$j] } else { 0 }
-            $canvas.DrawImageUnscaled($cache[$f],192*$j,208*$r+16-$lift)
-            if ($VideoLayers) {
-                $null = $source.SelectActiveFrame($dimension,$f)
-                $raw = [Drawing.Bitmap]::new($source)
-                $layer = [Drawing.Bitmap]::new(192,208)
-                try {
-                    [Underlay]::Layer($sheet,$raw,$r,$j,$lift,$layer)
-                    $layer.Save((Join-Path $layers "$r-$j.png"),[Drawing.Imaging.ImageFormat]::Png)
-                } finally {
-                    $layer.Dispose()
-                    $raw.Dispose()
+            $source = $cache["$k-$f"]
+            if ($k -eq 3) {
+                $scale = @(0.477,0.457,0.457,0.47,0.427)[$r]
+                $center = @(161,166,166,153,173)[$r]
+                $lift = if ($r -eq 4) { @(0,12,25,12,0)[$j] } else { 0 }
+                $cell = New-PoseCell $source $scale $center (202-$lift) 424
+                if ($r -eq 2) { $cell.RotateFlip([Drawing.RotateFlipType]::RotateNoneFlipX) }
+            } else {
+                if ($k -eq 2) {
+                    $cell = New-PoseCell $source 0.457 126 19 10
+                } elseif ($r -eq 5) {
+                    $cell = New-PoseCell $source 0.463 119 14 25
+                } else {
+                    $cell = New-PoseCell $source 0.465 130 18 42
                 }
+                [Underlay]::Join($cell,$stance)
             }
+            $canvas.DrawImageUnscaled($cell,192*$j,208*$r)
+            $cell.Dispose()
         }
     }
+    $stance.Dispose()
     $sheet.Save((Join-Path $pet 'spritesheet.png'),[Drawing.Imaging.ImageFormat]::Png)
 } finally {
     $canvas.Dispose()
-    $source.Dispose()
     $sheet.Dispose()
     foreach ($frame in $cache.Values) { $frame.Dispose() }
 }
