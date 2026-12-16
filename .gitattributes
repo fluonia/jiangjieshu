@@ -1,0 +1,7 @@
+* text=auto eol=lf
+# Keep the manifest byte-identical to the copy in the downloadable ZIP.
+pets/xiaoya/pet.json -text whitespace=cr-at-eol
+*.gif binary
+*.png binary
+*.zip binary
+*.mp4 binary

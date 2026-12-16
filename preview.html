@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>讲解鼠 · 动作预览</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #fff6df; color: #113e3a; font: 16px system-ui,sans-serif }
+  main { max-width: 580px; padding: 40px 22px; margin: auto; text-align: center }
+  h1 { font: 900 44px serif; margin: 0 0 14px }
+  p { margin: 8px 0 20px }
+  .stage { border-radius: 50%; width: 244px; height: 244px; margin: 24px auto;
+    background: linear-gradient(#69ccc6,#c9e8ba); box-shadow: 0 0 0 6px #fff6df,0 0 0 8px #113e3a;
+    overflow: hidden; display: grid; align-items: end; justify-content: center }
+  #pet { width: 192px; height: 208px; background: url(pets/xiaoya/spritesheet.png) no-repeat;
+    transform: scale(1.22); transform-origin: center bottom }
+  nav { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin: 22px 0 }
+  button,select { cursor: pointer; font: inherit; border-radius: 14px; color: inherit;
+    background: transparent; padding: 10px 4px; border: 1px solid #b9b89f }
+  button[aria-pressed=true] { background: #113e3a; border-color: #113e3a; color: #fff6df }
+  button:hover,select:hover { border-color: #113e3a }
+  button:focus-visible,select:focus-visible { outline: 3px solid #e64b24; outline-offset: 2px }
+  footer { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; align-items: center }
+  footer button,select { padding: 8px 16px }
+  output { font-variant-numeric: tabular-nums }
+  a { color: #a43a1b; font-weight: bold; text-decoration-thickness: 2px; text-underline-offset: 4px }
+</style>
+<main>
+  <h1>讲解鼠</h1>
+  <p>选一个动作，看看它在做什么。</p>
+  <div class="stage"><div id="pet" role="img" aria-label="讲解鼠"></div></div>
+  <output id="count" aria-live="off"></output>
+  <nav aria-label="动作"></nav>
+  <footer>
+    <button id="play" type="button">暂停</button>
+    <button id="next" type="button">下一帧</button>
+    <label>速度 <select id="speed"><option value="0.5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option></select></label>
+  </footer>
+  <p style="margin-top:32px"><a download href="jiangjieshu.zip">下载宠物包</a>　<a href="docs/showcase.mp4">观看完整视频</a></p>
+</main>
+<script>
+const names = ['待机','向右移动','向左移动','挥手','跳跃','失败','等待','工作中','检查'];
+const times = [
+  [280,110,110,140,140,320], [120,120,120,120,120,120,120,220],
+  [120,120,120,120,120,120,120,220], [140,140,140,280],
+  [140,140,140,140,280], [140,140,140,140,140,140,140,240],
+  [150,150,150,150,150,260], [120,120,120,120,120,220], [150,150,150,150,150,280]
+];
+const el = id => document.getElementById(id);
+let row = 0, frame = 0, timer, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const buttons = names.map((name,i) => {
+  const button = document.createElement('button');
+  button.textContent = name;
+  button.onclick = () => { row = i; frame = 0; render(); };
+  document.querySelector('nav').append(button);
+  return button;
+});
+function advance() {
+  frame = (frame + 1) % times[row].length;
+  render();
+}
+function render() {
+  clearTimeout(timer);
+  el('pet').style.backgroundPosition = (-192*frame)+'px '+(-208*row)+'px';
+  el('count').textContent = names[row]+' · '+(frame+1)+' / '+times[row].length;
+  el('play').textContent = playing ? '暂停' : '播放';
+  buttons.forEach((b,i) => b.setAttribute('aria-pressed',String(row===i)));
+  if (playing) timer = setTimeout(advance,times[row][frame]/Number(el('speed').value));
+}
+el('play').onclick = () => { playing = !playing; render(); };
+el('next').onclick = () => { playing = false; advance(); };
+el('speed').onchange = render;
+render();
+</script>
+</html>
